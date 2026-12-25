@@ -24,6 +24,15 @@
 //   sin cos tan abs min max pow sqrt pi   as in math-shape
 //   floor(x)          rows and columns of a grid
 //   smooth(a, b, x)   0 below a, 1 above b, a soft S-curve between — gentle starts and stops
+//
+// NAMED VALUES (2026-12-25) — composition.meta.defs: { name: "formula", … }
+//   A formula may use a name from the composition's `meta.defs` as if it were a variable. A named
+//   value is itself a formula in this same vocabulary and may use other named values (no cycles).
+//   It exists so one long expression — the angle of an arm, the moment warmth arrives — is written
+//   ONCE and used by every layer, instead of being pasted a dozen times into each formula: the
+//   films got 5 000-character formulas, slow to send and slow to change. Each named value a
+//   formula needs is computed once per dot per formula, however often the formula mentions it.
+//   A name that collides with the vocabulary above is ignored (the built-in wins).
 
 export const DOT_FIELD_MAX_COUNT = 2000;
 export const DOT_FIELD_DEFAULT_COUNT = 120;
@@ -62,41 +71,103 @@ export function dotRandom(i: number, seed: number, salt: number): number {
   return (h >>> 0) / 4294967296;
 }
 
-// One compile per distinct formula, not per dot per frame: 2000 dots × 5 formulas × 30 fps
-// through `new Function` would stall the preview. Bounded so a long editing session that types
-// many formulas cannot grow it without limit.
+export type FormulaDefs = Record<string, string>;
+
+const cleanedDefs = new WeakMap<object, FormulaDefs>();
+
+const SAFE_FORMULA = /^[0-9+\-*/%().,\s_a-zA-Z]+$/;
+const DEF_NAME = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
+const BUILT_IN = new Set<string>(ARG_NAMES);
+// A name is a run of letters/digits/underscore that does not continue a number (the `e3` of 2e3).
+const NAME_IN_FORMULA = /(?<![0-9a-zA-Z_.])[a-zA-Z_][a-zA-Z0-9_]*/g;
+
+/**
+ * The usable named values of a composition (`meta.defs`): string formulas within the character
+ * whitelist, under names that are plain identifiers and not part of the built-in vocabulary.
+ * Anything else is dropped, so a bad entry can never reach `new Function`.
+ */
+export function cleanFormulaDefs(raw: unknown): FormulaDefs {
+  const out: FormulaDefs = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  // Called for every dot-field on every frame: the editor replaces `meta` rather than mutating
+  // it, so the cleaned result can be kept per object.
+  const kept = cleanedDefs.get(raw as object);
+  if (kept) return kept;
+  cleanedDefs.set(raw as object, out);
+  for (const [name, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (!DEF_NAME.test(name) || BUILT_IN.has(name)) continue;
+    if (typeof value !== 'string') continue;
+    const safe = value.trim();
+    if (!safe || !SAFE_FORMULA.test(safe)) continue;
+    out[name] = safe;
+  }
+  return out;
+}
+
+/**
+ * The `const name = (…);` lines a formula needs, in dependency order — only the named values it
+ * reaches, directly or through another named value. '' when it uses none; null on a cycle.
+ */
+export function defsPrelude(formula: string, defs: FormulaDefs): string | null {
+  const order: string[] = [];
+  const state = new Map<string, 1 | 2>(); // 1 = being visited, 2 = done
+  const visit = (src: string): boolean => {
+    for (const name of src.match(NAME_IN_FORMULA) ?? []) {
+      if (!Object.prototype.hasOwnProperty.call(defs, name)) continue;
+      const st = state.get(name);
+      if (st === 2) continue;
+      if (st === 1) return false; // a named value that needs itself
+      state.set(name, 1);
+      if (!visit(defs[name])) return false;
+      state.set(name, 2);
+      order.push(name);
+    }
+    return true;
+  };
+  if (!visit(formula)) return null;
+  return order.map((name) => `const ${name} = (${defs[name]});`).join(' ');
+}
+
+// One compile per distinct formula (with the named values it needs), not per dot per frame: 2000
+// dots × 5 formulas × 30 fps through `new Function` would stall the preview. Bounded so a long
+// editing session that types many formulas cannot grow it without limit.
 const compiled = new Map<string, Compiled | null>();
 const COMPILED_MAX = 200;
 
 /**
  * Compile a dot-field formula, or null when it is empty or outside the vocabulary. Same
  * character whitelist as the math-shape evaluator in renderer.ts — letters, digits, arithmetic,
- * parentheses, commas — so nothing but the names above can be reached.
+ * parentheses, commas — so nothing but the names above, and the composition's named values
+ * (`defs`, already cleaned by cleanFormulaDefs), can be reached.
  */
-export function compileDotFormula(formula: unknown): Compiled | null {
+export function compileDotFormula(formula: unknown, defs?: FormulaDefs): Compiled | null {
   if (typeof formula !== 'string') return null;
   const safe = formula.trim();
   if (!safe) return null;
-  const hit = compiled.get(safe);
+  const prelude = defs ? defsPrelude(safe, defs) : '';
+  const key = prelude ? `${safe}\u0000${prelude}` : safe;
+  const hit = compiled.get(key);
   if (hit !== undefined) return hit;
   let fn: Compiled | null = null;
-  if (/^[0-9+\-*/%().,\s_a-zA-Z]+$/.test(safe)) {
+  if (prelude !== null && SAFE_FORMULA.test(safe)) {
     try {
-      fn = new Function(...ARG_NAMES, `"use strict"; return (${safe});`) as Compiled;
+      fn = new Function(...ARG_NAMES, `"use strict"; ${prelude} return (${safe});`) as Compiled;
     } catch {
       fn = null;
     }
   }
   if (compiled.size >= COMPILED_MAX) compiled.clear();
-  compiled.set(safe, fn);
+  compiled.set(key, fn);
   return fn;
 }
 
 /** null when the formula is fine; otherwise why it draws nothing. For the edit form. */
-export function dotFormulaProblem(formula: unknown, box: DotFieldBox = { x0: 0, y0: 0, w: 100, h: 100 }): string | null {
+export function dotFormulaProblem(formula: unknown, box: DotFieldBox = { x0: 0, y0: 0, w: 100, h: 100 }, rawDefs?: unknown): string | null {
   if (typeof formula !== 'string' || !formula.trim()) return null;
-  if (!/^[0-9+\-*/%().,\s_a-zA-Z]+$/.test(formula.trim())) return 'Only letters, digits, + - * / % ( ) and commas. No ^ — use pow(a, b).';
-  const fn = compileDotFormula(formula);
+  if (!SAFE_FORMULA.test(formula.trim())) return 'Only letters, digits, + - * / % ( ) and commas. No ^ — use pow(a, b).';
+  const defs = cleanFormulaDefs(rawDefs);
+  if (defsPrelude(formula.trim(), defs) === null) return 'A named value this formula uses refers back to itself.';
+  const fn = compileDotFormula(formula, defs);
   if (!fn) return 'This does not read as a formula — check the brackets.';
   const v = run(fn, { ...box, i: 0, n: 10, time: 0, m: 0, r: DOT_FIELD_DEFAULT_RADIUS, seed: 1, tStart: 0, tEnd: Math.PI * 2, amp: 0, ampL: 0, ampR: 0 });
   if (v === null) return 'This uses a name the dot-field does not know, or gives no number.';
@@ -154,25 +225,28 @@ const num = (v: unknown, fallback: number): number => {
  * Every dot of the layer at one moment. `values` is the layer's resolved properties (so an
  * animated `m`, `radius` or `count` arrives already interpolated). A dot whose x or y formula
  * gives no number is left out; a broken radius / opacity / mix formula falls back to the plain
- * property, so one typo dims nothing and hides nothing.
+ * property, so one typo dims nothing and hides nothing. `rawDefs` is the composition's
+ * `meta.defs` — the named values the formulas may use.
  */
 export function computeDots(
   values: Record<string, unknown>,
   box: DotFieldBox,
   time: number,
   amp: DotFieldAmp = { amp: 0, ampL: 0, ampR: 0 },
+  rawDefs?: unknown,
 ): Dot[] {
-  const fx = compileDotFormula(values.xFormula);
-  const fy = compileDotFormula(values.yFormula);
+  const defs = cleanFormulaDefs(rawDefs);
+  const fx = compileDotFormula(values.xFormula, defs);
+  const fy = compileDotFormula(values.yFormula, defs);
   if (!fx || !fy) return [];
 
   const n = Math.max(1, Math.min(DOT_FIELD_MAX_COUNT, Math.round(num(values.count, DOT_FIELD_DEFAULT_COUNT))));
   const radius = Math.max(0, num(values.radius, DOT_FIELD_DEFAULT_RADIUS));
   const color = typeof values.color === 'string' && values.color ? values.color : DOT_FIELD_DEFAULT_COLOR;
   const color2 = typeof values.color2 === 'string' && values.color2 ? values.color2 : null;
-  const fr = compileDotFormula(values.radiusFormula);
-  const fo = compileDotFormula(values.opacityFormula);
-  const fm = color2 ? compileDotFormula(values.mixFormula) : null;
+  const fr = compileDotFormula(values.radiusFormula, defs);
+  const fo = compileDotFormula(values.opacityFormula, defs);
+  const fm = color2 ? compileDotFormula(values.mixFormula, defs) : null;
 
   const base: Omit<RunCtx, 'i'> = {
     ...box, ...amp, n, time,

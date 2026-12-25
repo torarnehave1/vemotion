@@ -89,6 +89,14 @@ export type CompositionMeta = {
    */
   audioTrack?: AudioTrack;
   /**
+   * Named values for dot-field formulas: `{ name: "formula" }`. Every dot-field formula of the
+   * composition may use a name as if it were a variable, and a named value may use other named
+   * values (no cycles) — so a long expression is written once and shared by all layers. Same
+   * vocabulary as the formulas themselves; see dotField.ts, NAMED VALUES. No editor UI in v1 —
+   * agents read/write directly.
+   */
+  defs?: Record<string, string>;
+  /**
    * Illustrator-style ruler guides. Editor-only: the renderer draws them
    * (cyan lines) only when `showGuides` is set, which VideoPreview enables
    * and the exporter never does — so MP4 output stays guide-free. Layers

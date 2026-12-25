@@ -127,6 +127,8 @@ interface AddLayerModalProps {
   onSetCompositionScale?: (mmPerPx: number) => void;
   /** Current global mmPerPx from composition.meta.scale — shown in the measurements panel. */
   compositionScale?: number;
+  /** composition.meta.defs — named values a dot-field formula may use; only for the formula check. */
+  formulaDefs?: Record<string, string>;
 }
 
 type AnimationPreset =
@@ -351,7 +353,7 @@ function parseMotionScenes(json: string): MotionScene[] | undefined {
 
 export const AddLayerModal: React.FC<AddLayerModalProps> = ({
   onAdd, onAddLayers, onAddElement, onUpdateMeta, onClose, compositionDuration, compositionWidth, compositionHeight, editingLayer,
-  onSetCompositionScale, compositionScale,
+  onSetCompositionScale, compositionScale, formulaDefs,
 }) => {
   const isEditing  = !!editingLayer;
   const isKgShape  = editingLayer?.type === 'kg-shape';
@@ -2366,25 +2368,25 @@ export const AddLayerModal: React.FC<AddLayerModalProps> = ({
                     <label className="text-xs text-slate-500 dark:text-slate-400 mb-1 block">xFormula</label>
                     <input value={dotX} onChange={e => { setDotX(e.target.value); setDotPreset(''); }}
                       className="w-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-lg px-3 py-2 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-sky-500" />
-                    {dotFormulaProblem(dotX) && <p className="text-xs text-amber-600 dark:text-amber-400 mt-1">{dotFormulaProblem(dotX)}</p>}
+                    {dotFormulaProblem(dotX, undefined, formulaDefs) && <p className="text-xs text-amber-600 dark:text-amber-400 mt-1">{dotFormulaProblem(dotX, undefined, formulaDefs)}</p>}
                   </div>
                   <div>
                     <label className="text-xs text-slate-500 dark:text-slate-400 mb-1 block">yFormula</label>
                     <input value={dotY} onChange={e => { setDotY(e.target.value); setDotPreset(''); }}
                       className="w-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-lg px-3 py-2 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-sky-500" />
-                    {dotFormulaProblem(dotY) && <p className="text-xs text-amber-600 dark:text-amber-400 mt-1">{dotFormulaProblem(dotY)}</p>}
+                    {dotFormulaProblem(dotY, undefined, formulaDefs) && <p className="text-xs text-amber-600 dark:text-amber-400 mt-1">{dotFormulaProblem(dotY, undefined, formulaDefs)}</p>}
                   </div>
                   <div>
                     <label className="text-xs text-slate-500 dark:text-slate-400 mb-1 block">radiusFormula (optional)</label>
                     <input value={dotRadiusFormula} onChange={e => { setDotRadiusFormula(e.target.value); setDotPreset(''); }} placeholder="r * (1 + 0.2*sin(time*2 + rnd*2*pi))"
                       className="w-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-lg px-3 py-2 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-sky-500" />
-                    {dotFormulaProblem(dotRadiusFormula) && <p className="text-xs text-amber-600 dark:text-amber-400 mt-1">{dotFormulaProblem(dotRadiusFormula)}</p>}
+                    {dotFormulaProblem(dotRadiusFormula, undefined, formulaDefs) && <p className="text-xs text-amber-600 dark:text-amber-400 mt-1">{dotFormulaProblem(dotRadiusFormula, undefined, formulaDefs)}</p>}
                   </div>
                   <div>
                     <label className="text-xs text-slate-500 dark:text-slate-400 mb-1 block">opacityFormula (optional, 0–1)</label>
                     <input value={dotOpacityFormula} onChange={e => { setDotOpacityFormula(e.target.value); setDotPreset(''); }} placeholder="smooth(0, 0.6, time - u*2)"
                       className="w-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-lg px-3 py-2 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-sky-500" />
-                    {dotFormulaProblem(dotOpacityFormula) && <p className="text-xs text-amber-600 dark:text-amber-400 mt-1">{dotFormulaProblem(dotOpacityFormula)}</p>}
+                    {dotFormulaProblem(dotOpacityFormula, undefined, formulaDefs) && <p className="text-xs text-amber-600 dark:text-amber-400 mt-1">{dotFormulaProblem(dotOpacityFormula, undefined, formulaDefs)}</p>}
                   </div>
                   <div>
                     <label className="text-xs text-slate-500 dark:text-slate-400 mb-1 block">Second colour (optional)</label>
@@ -2395,7 +2397,7 @@ export const AddLayerModal: React.FC<AddLayerModalProps> = ({
                     <label className="text-xs text-slate-500 dark:text-slate-400 mb-1 block">mixFormula (optional, 0 = colour, 1 = second colour)</label>
                     <input value={dotMixFormula} onChange={e => { setDotMixFormula(e.target.value); setDotPreset(''); }} placeholder="rnd"
                       className="w-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-lg px-3 py-2 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-sky-500" />
-                    {dotFormulaProblem(dotMixFormula) && <p className="text-xs text-amber-600 dark:text-amber-400 mt-1">{dotFormulaProblem(dotMixFormula)}</p>}
+                    {dotFormulaProblem(dotMixFormula, undefined, formulaDefs) && <p className="text-xs text-amber-600 dark:text-amber-400 mt-1">{dotFormulaProblem(dotMixFormula, undefined, formulaDefs)}</p>}
                   </div>
                 </div>
               ) : (

@@ -1131,7 +1131,7 @@ export class CanvasRenderer {
         this.drawTelemetryTrack(layer, values);
         break;
       case 'dot-field':
-        this.drawDotField(layer, values, time);
+        this.drawDotField(layer, values, time, composition);
         break;
     }
 
@@ -1847,7 +1847,7 @@ export class CanvasRenderer {
   // in ONE layer, each placed by the x/y formulas with its own number as `i`. All the logic is
   // in dotField.ts (pure); this only paints. Each dot's alpha multiplies the layer opacity
   // drawLayer already set, so a layer fade and a per-dot opacityFormula combine.
-  private drawDotField(layer: Layer, values: Record<string, unknown>, time = 0): void {
+  private drawDotField(layer: Layer, values: Record<string, unknown>, time = 0, composition?: CompositionData): void {
     // Each property is read here BY NAME on purpose: Agent-Builder's catalog drift test
     // (worker/test-vemotion-catalog.mjs) derives a layer type's properties from the per-key
     // reads in its draw method. Passing `values` through whole would hide them from it.
@@ -1879,6 +1879,8 @@ export class CanvasRenderer {
         ampL: typeof values.__ampL === 'number' ? values.__ampL : 0,
         ampR: typeof values.__ampR === 'number' ? values.__ampR : 0,
       },
+      // Named values shared by every dot-field of the composition (dotField.ts, NAMED VALUES).
+      composition?.meta?.defs,
     );
     if (dots.length === 0) return;
     const layerAlpha = this.ctx.globalAlpha;

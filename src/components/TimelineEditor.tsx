@@ -893,6 +893,7 @@ export const TimelineEditor: React.FC<TimelineEditorProps> = ({
           compositionDuration={composition.duration}
           compositionWidth={composition.width}
           compositionHeight={composition.height}
+          formulaDefs={composition.meta?.defs}
           onAdd={(updated, opts) => onChange({
             ...composition,
             duration: Math.max(composition.duration, opts?.minCompositionDuration ?? 0),
